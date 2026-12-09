@@ -83,6 +83,12 @@ label{display:block;font-size:13px;color:var(--mute);margin:12px 0 5px;font-weig
 .ai p{margin:0 0 10px;font-size:15px}.ai ul{margin:0 0 10px;padding-left:18px;font-size:14px}.ai li{margin:3px 0}
 .ai li small{color:var(--mute)}.ai .ord{border-top:1px solid var(--line);padding-top:10px}
 .ai .src{font-size:12px;color:var(--mute)}.ai .src a{color:var(--mute)}
+.busy{position:fixed;inset:0;z-index:950;background:#000b;display:none;align-items:center;justify-content:center;padding:24px}
+.busy.show{display:flex}
+.busy div{background:var(--bg);border-radius:20px;padding:24px;max-width:360px;width:100%;text-align:center}
+.busy b{display:block;font-size:19px;margin-bottom:6px}.busy p{margin:0;color:var(--mute);font-size:14px}
+.spin{width:34px;height:34px;border:4px solid var(--line);border-top-color:var(--red);border-radius:50%;margin:0 auto 14px;animation:sp 1s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
 .menu{border:0;background:var(--bg);width:40px;height:40px;border-radius:50%;box-shadow:0 4px 14px #0005;font-size:18px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
@@ -142,6 +148,7 @@ label{display:block;font-size:13px;color:var(--mute);margin:12px 0 5px;font-weig
   <button class="btn" id="impBtn" style="width:100%;margin-top:8px">Restore (merges with current list)</button>
 </div></div>
 
+<div class="busy" id="busy"><div><div class="spin"></div><b id="busyT">Finding the spot…</b><p id="busyP">Reading the TikTok and researching the restaurant</p></div></div>
 <div class="toast" id="toast"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
@@ -277,16 +284,16 @@ function pick(i){picked=found[i];document.querySelectorAll('.res').forEach((b,j)
 $('#results').addEventListener('click',e=>{const b=e.target.closest('.res');if(b)pick(b.dataset.i)});
 
 $('#saveBtn').addEventListener('click',()=>{
-  const dup=draft.url&&spots.find(s=>s.url===draft.url);
+  const dup=(draft.editId&&spots.find(s=>s.id===draft.editId))||(draft.url&&spots.find(s=>s.url===draft.url));
   const s={id:dup?dup.id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),
     name:$('#name').value.trim(),lat:picked.lat,lng:picked.lng,address:picked.address,city:picked.city,
     cuisine:$('#cuisine').value.trim(),price:$('#price').value,notes:$('#notes').value.trim(),status,
-    url:draft.url||'',caption:draft.caption||'',author:draft.author||'',thumb:draft.thumb||'',addedAt:dup?dup.addedAt:Date.now()};
+    url:draft.url||'',caption:draft.caption||'',author:draft.author||'',thumb:draft.thumb||'',addedAt:dup?dup.addedAt:Date.now(),near:$('#near').value.trim(),ai:dup&&dup.ai};
   spots=spots.filter(x=>x.id!==s.id).concat(s);save();
   $('#addSheet').classList.remove('show');filter='all';city='';render(false);map.setView([s.lat,s.lng],16);
   toast(dup?'Updated':'Saved to map');
   if(picked.kind==='manual')openDetail(s.id);
-  if(!s.ai)writeUp(s.id);
+  if(!s.ai&&!s.ai)writeUp(s.id);
 });
 
 /* ---------- detail ---------- */
@@ -295,7 +302,7 @@ function openDetail(id){
   const ll=`${s.lat},${s.lng}`;
   $('#det').innerHTML=`<h2>${esc(s.name)} <button class="x" data-close>✕</button></h2>
     ${s.thumb?`<div class="thumb" style="background-image:url('${esc(s.thumb)}')"></div>`:''}
-    <p class="note" style="font-size:15px;color:var(--ink)">${esc([s.cuisine,s.price].filter(Boolean).join(' · '))}</p>
+    <p class="note" style="font-size:15px;color:var(--ink)">${esc([s.cuisine,s.price,s.near||s.city].filter(Boolean).join(' · '))}</p>
     <p class="note">${esc(s.address)}</p>
     ${s.notes?`<p style="margin:10px 0 0">${esc(s.notes)}</p>`:''}
     ${s.caption?`<p class="note">@${esc(s.author)}: ${esc(s.caption)}</p>`:''}
@@ -305,6 +312,7 @@ function openDetail(id){
       ${s.url?`<a class="btn p" href="${esc(s.url)}" target="_blank" rel="noopener">Watch TikTok</a>`:''}
       <a class="btn" href="https://maps.apple.com/?q=${encodeURIComponent(s.name)}&ll=${ll}&daddr=${ll}" target="_blank" rel="noopener">Apple Maps</a>
       <a class="btn" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(s.name+' '+s.address)}" target="_blank" rel="noopener">Google Maps</a>
+      <button class="btn" id="editBtn">Edit details</button>
       <button class="btn" id="moveBtn">Move pin</button>
       <button class="btn danger" id="delBtn">Delete</button>
     </div>`;
@@ -313,6 +321,12 @@ function openDetail(id){
   $('#delBtn').onclick=()=>{if($('#delBtn').dataset.sure){spots=spots.filter(x=>x.id!==id);save();render(false);$('#detSheet').classList.remove('show');toast('Deleted')}
     else{$('#delBtn').dataset.sure=1;$('#delBtn').textContent='Tap again to delete'}};
   const rg=$('#aiGo');if(rg)rg.onclick=()=>writeUp(id);
+  $('#editBtn').onclick=()=>{$('#detSheet').classList.remove('show');resetAdd();
+    draft={url:s.url,caption:s.caption,author:s.author,thumb:s.thumb,editId:s.id};$('#link').value=s.url||'';
+    $('#name').value=s.name;$('#near').value=s.near||s.city||'';$('#cuisine').value=s.cuisine||'';$('#price').value=s.price||'';$('#notes').value=s.notes||'';
+    setStatus(s.status);found=[{label:s.name,lat:s.lat,lng:s.lng,address:s.address,city:s.city,kind:'current'}];
+    $('#results').innerHTML=`<button class="res on" data-i="0"><b>${esc(s.name)}</b><small>Current pin · ${esc(s.address)}</small></button>`;
+    picked=found[0];updSave();show('#addSheet')};
   $('#moveBtn').onclick=()=>{$('#detSheet').classList.remove('show');toast('Tap the map where it actually is');
     map.once('click',e=>{s.lat=e.latlng.lat;s.lng=e.latlng.lng;save();render(false);toast('Pin moved')})};
 }
@@ -372,6 +386,86 @@ Give 3-6 signature dishes and 1-3 signature drinks (cocktails, house drinks, cof
 $('#apiKey').value=getKey();
 $('#keyBtn').addEventListener('click',()=>{try{localStorage.setItem(AKEY,$('#apiKey').value.trim())}catch(e){}toast('Key saved');$('#bakSheet').classList.remove('show')});
 
+
+/* ---------- one-tap add from share ---------- */
+async function askClaude(prompt,uses){
+  const r=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'content-type':'application/json','x-api-key':getKey(),
+    'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},
+    body:JSON.stringify({model:'claude-sonnet-5-5',max_tokens:3000,messages:[{role:'user',content:prompt}],
+      tools:[{type:'web_search_20250305',name:'web_search',max_uses:uses}]})});
+  const j=await r.json();if(!r.ok)throw new Error(j.error&&j.error.message||('HTTP '+r.status));
+  const text=(j.content||[]).filter(b=>b.type==='text').map(b=>b.text).join('');
+  const m=text.match(/\{[\s\S]*\}/);if(!m)throw new Error('No answer came back');
+  const a=JSON.parse(m[0]);const sources=[];
+  (j.content||[]).forEach(b=>{if(b.type==='web_search_tool_result'&&Array.isArray(b.content))b.content.forEach(x=>{if(x.url&&!sources.some(y=>y.url===x.url))sources.push({url:x.url,title:x.title})})});
+  a.sources=sources;return a}
+async function geocode(q){
+  try{const j=await (await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q=${encodeURIComponent(q)}`)).json();
+    if(j&&j[0])return{lat:+j[0].lat,lng:+j[0].lon}}catch(e){}
+  try{const j=await (await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=1`)).json();
+    const f=j.features&&j.features[0];if(f)return{lat:f.geometry.coordinates[1],lng:f.geometry.coordinates[0]}}catch(e){}
+  return null}
+async function getTikTok(url){
+  const d={url,caption:'',author:'',thumb:''};
+  try{const j=await (await fetch('https://www.tiktok.com/oembed?url='+encodeURIComponent(url))).json();
+    d.caption=j.title||'';d.author=j.author_name||'';d.thumb=j.thumbnail_url||'';
+    if(!d.caption&&j.html){const doc=new DOMParser().parseFromString(j.html,'text/html');d.caption=(doc.body.textContent||'').replace(/\s+/g,' ').trim()}
+  }catch(e){}
+  if(!d.author){const m=url.match(/@([\w.]+)/);if(m)d.author=m[1]}
+  return d}
+async function autoAdd(url){
+  const busyEl=$('#busy'),T=$('#busyT'),P=$('#busyP');
+  if(!getKey()){resetAdd();show('#addSheet');$('#link').value=url;loadLink(url);
+    toast('Add your Claude key in ⋯ Settings to make this automatic');return}
+  const dup=spots.find(s=>s.url===url);if(dup){toast('Already on your list');map.setView([dup.lat,dup.lng],16);openDetail(dup.id);return}
+  busyEl.classList.add('show');T.textContent='Reading the TikTok…';P.textContent='Grabbing the caption and creator';
+  const tt=await getTikTok(url);
+  T.textContent='Finding the spot…';P.textContent='Researching the restaurant, menu and reviews';
+  try{
+    const a=await askClaude(`A TikTok food video is about one restaurant, bar, cafe or bakery. Work out which one, then research it with web search. Reply with ONLY a JSON object, no prose.
+
+TikTok link: ${url}
+Creator: @${tt.author||'unknown'}
+Caption: ${tt.caption||'(none available — search the link and creator to find what the video is about)'}
+
+If the caption doesn't name the place, search for the link, the creator's recent posts, and distinctive words from the caption. If you genuinely can't identify one specific place, set "found" to false.
+
+JSON shape:
+{"found":true,
+ "name":"official restaurant name",
+ "address":"street address",
+ "neighborhood":"neighborhood",
+ "city":"city",
+ "lat":0.0,"lng":0.0,
+ "cuisine":"short label, e.g. Neapolitan pizza",
+ "price":"$, $$, $$$ or $$$$",
+ "description":"2-3 sentences: what the place is, the vibe, what it's known for. Plain and specific, no hype.",
+ "signatures":[{"item":"menu name","type":"dish" or "drink","why":"under 12 words"}],
+ "order":{"for":"2 people","items":["item — short reason"],"note":"one tip: reservations, wait, best time, what to skip"}}
+
+3-6 signature dishes, 1-3 signature drinks (omit drinks if nothing stands out). The order is a realistic meal for two built from the signatures. Only include items you found evidence for; don't invent.`,7);
+    if(!a.found||!a.name)throw new Error('notfound');
+    T.textContent=a.name;P.textContent='Dropping the pin';
+    let pos=await geocode([a.name,a.address,a.city].filter(Boolean).join(', '));
+    if(!pos&&a.address)pos=await geocode([a.address,a.city].filter(Boolean).join(', '));
+    if(!pos&&isFinite(a.lat)&&isFinite(a.lng)&&(a.lat||a.lng))pos={lat:+a.lat,lng:+a.lng};
+    if(!pos)throw new Error('nopin');
+    const s={id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),name:a.name,lat:pos.lat,lng:pos.lng,
+      address:[a.address,a.neighborhood,a.city].filter(Boolean).join(', '),city:a.city||'',near:a.neighborhood||'',
+      cuisine:a.cuisine||'',price:/^\$+$/.test(a.price||'')?a.price:'',notes:'',status:'want',
+      url,caption:tt.caption,author:tt.author,thumb:tt.thumb,addedAt:Date.now(),
+      ai:{description:a.description,signatures:a.signatures,order:a.order,sources:a.sources,cuisine:a.cuisine,price:a.price}};
+    spots.push(s);save();filter='all';city='';render(false);map.setView([s.lat,s.lng],16);
+    busyEl.classList.remove('show');toast('Added to your Hit List');openDetail(s.id);
+  }catch(e){
+    busyEl.classList.remove('show');
+    resetAdd();show('#addSheet');$('#link').value=url;draft={url,caption:tt.caption,author:tt.author,thumb:tt.thumb};
+    $('#prev').innerHTML=`<div class="preview"><div class="thumb" style="background-image:url('${esc(tt.thumb)}')"></div><div><b>${tt.author?'@'+esc(tt.author):'TikTok'}</b><p>${esc(tt.caption)||'No caption on this one.'}</p></div></div>`;
+    const g=guess(tt.caption);if(g.name)$('#name').value=g.name;if(g.near)$('#near').value=g.near;if(g.name)find();
+    toast(e.message==='notfound'?'Couldn’t tell which place this is — type the name':e.message==='nopin'?'Found it but not the address — pick it below':'Research failed: '+String(e.message).slice(0,50));
+  }
+}
+
 /* ---------- backup ---------- */
 $('#menuBtn').addEventListener('click',()=>show('#bakSheet'));
 $('#expBtn').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(JSON.stringify(spots));toast(`Copied ${spots.length} spots`)}catch(e){$('#impTxt').value=JSON.stringify(spots);toast('Select the text and copy')}});
@@ -383,7 +477,7 @@ $('#impBtn').addEventListener('click',()=>{try{const a=JSON.parse($('#impTxt').v
 render(true);
 const qs=new URLSearchParams(location.search);
 const incoming=urlIn([qs.get('add'),qs.get('url'),qs.get('text')].filter(Boolean).join(' '));
-if(incoming){history.replaceState(null,'',location.pathname);resetAdd();show('#addSheet');$('#link').value=incoming;loadLink(incoming)}
+if(incoming){history.replaceState(null,'',location.pathname);autoAdd(incoming)}
 
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 }
