@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Spotted</title>
+<meta name="theme-color" content="#ff3b5c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Spotted">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--red:#ff3b5c;--want:#ff3b5c;--been:#18b56b;--bg:#14141a;--card:#1e1e26;--line:#2c2c37;--ink:#f3f3f6;--mute:#9a9aa8;
+  --st:env(safe-area-inset-top);--sb:env(safe-area-inset-bottom)}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1.45 "Inter Tight",system-ui,-apple-system,sans-serif;overflow:hidden}
+button,input,select,textarea{font:inherit;color:inherit}
+#map{position:fixed;inset:0;background:#e8e4dc}
+.leaflet-control-attribution{font-size:10px}
+.top{position:fixed;left:0;right:0;top:0;padding:calc(var(--st) + 10px) 12px 10px;display:flex;gap:8px;align-items:center;z-index:500;pointer-events:none}
+.top>*{pointer-events:auto}
+.brand{font-weight:800;font-size:20px;letter-spacing:-.02em;background:var(--bg);padding:8px 14px;border-radius:999px;box-shadow:0 4px 14px #0005}
+.brand b{color:var(--red)}
+.chips{display:flex;gap:6px;overflow-x:auto;flex:1;scrollbar-width:none}
+.chip{flex:none;border:0;background:var(--bg);color:var(--ink);padding:9px 14px;border-radius:999px;font-weight:600;font-size:14px;box-shadow:0 4px 14px #0005}
+.chip.on{background:var(--ink);color:var(--bg)}
+.fab{position:fixed;right:16px;bottom:calc(var(--sb) + 96px);width:60px;height:60px;border-radius:50%;border:0;background:var(--red);color:#fff;font-size:32px;line-height:1;box-shadow:0 8px 24px #ff3b5c66;z-index:500}
+.loc{position:fixed;right:24px;bottom:calc(var(--sb) + 170px);width:44px;height:44px;border-radius:50%;border:0;background:var(--bg);color:var(--ink);z-index:500;box-shadow:0 4px 14px #0005}
+.pin{width:30px;height:30px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);border:3px solid #fff;box-shadow:0 3px 8px #0006}
+.pin.want{background:var(--want)}.pin.been{background:var(--been)}
+/* bottom drawer */
+.drawer{position:fixed;left:0;right:0;bottom:0;z-index:600;background:var(--bg);border-radius:20px 20px 0 0;box-shadow:0 -6px 24px #0006;
+  max-height:78vh;display:flex;flex-direction:column;transition:transform .25s ease;transform:translateY(calc(100% - 84px - var(--sb)))}
+.drawer.open{transform:none}
+.handle{padding:10px 16px 12px;cursor:pointer;flex:none}
+.handle:before{content:"";display:block;width:40px;height:5px;border-radius:3px;background:var(--line);margin:0 auto 10px}
+.hrow{display:flex;justify-content:space-between;align-items:baseline}
+.hrow h2{margin:0;font-size:19px}.hrow span{color:var(--mute);font-size:14px}
+.search{margin:0 16px 10px;padding:11px 14px;border-radius:12px;border:1px solid var(--line);background:var(--card);font-size:16px;width:calc(100% - 32px)}
+.list{overflow-y:auto;padding:0 16px calc(var(--sb) + 16px);flex:1}
+.item{display:flex;gap:12px;padding:12px 0;border-top:1px solid var(--line);cursor:pointer}
+.thumb{width:54px;height:72px;border-radius:8px;background:var(--card) center/cover;flex:none}
+.item h3{margin:0;font-size:16px}.item p{margin:2px 0 0;color:var(--mute);font-size:13px}
+.tag{display:inline-block;font-size:12px;font-weight:700;padding:2px 8px;border-radius:999px;margin-top:6px}
+.tag.want{background:#ff3b5c22;color:var(--want)}.tag.been{background:#18b56b22;color:var(--been)}
+.empty{color:var(--mute);text-align:center;padding:24px 8px;font-size:15px}
+/* modal sheet */
+.sheet{position:fixed;inset:0;z-index:900;background:#000a;display:none;align-items:flex-end;justify-content:center}
+.sheet.show{display:flex}
+.panel{background:var(--bg);width:100%;max-width:560px;border-radius:20px 20px 0 0;padding:18px 16px calc(var(--sb) + 18px);max-height:92vh;overflow-y:auto}
+.panel h2{margin:0 0 12px;font-size:21px;display:flex;justify-content:space-between;align-items:center}
+.x{border:0;background:var(--card);width:36px;height:36px;border-radius:50%;font-size:18px}
+label{display:block;font-size:13px;color:var(--mute);margin:12px 0 5px;font-weight:600}
+.in{width:100%;padding:12px 14px;border-radius:12px;border:1px solid var(--line);background:var(--card);font-size:16px}
+.in:focus,.search:focus{outline:2px solid var(--red);border-color:transparent}
+.row{display:flex;gap:8px}.row>*{flex:1}
+.btn{border:0;border-radius:12px;padding:13px 16px;font-weight:700;background:var(--card);min-height:46px}
+.btn.p{background:var(--red);color:#fff}.btn:disabled{opacity:.5}
+.preview{display:flex;gap:12px;background:var(--card);border-radius:14px;padding:10px;margin-top:12px}
+.preview .thumb{width:64px;height:86px}
+.preview p{margin:0;font-size:13px;color:var(--mute);display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
+.preview b{display:block;font-size:14px;color:var(--ink);margin-bottom:3px}
+.results{margin-top:8px}
+.res{display:block;width:100%;text-align:left;border:1px solid var(--line);background:var(--card);border-radius:12px;padding:10px 12px;margin-top:6px}
+.res.on{border-color:var(--red);box-shadow:0 0 0 1px var(--red)}
+.res b{display:block;font-size:15px}.res small{color:var(--mute)}
+.seg{display:flex;background:var(--card);border-radius:12px;padding:4px}
+.seg button{flex:1;border:0;background:none;padding:10px;border-radius:9px;font-weight:700;color:var(--mute)}
+.seg button.on.want{background:var(--want);color:#fff}.seg button.on.been{background:var(--been);color:#fff}
+.note{font-size:13px;color:var(--mute);margin-top:8px}
+.detail .thumb{width:100%;height:220px;border-radius:14px;margin-bottom:12px}
+.acts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px}
+.acts a{text-decoration:none;text-align:center;display:flex;align-items:center;justify-content:center}
+.danger{color:#ff6b6b}
+.toast{position:fixed;left:50%;top:calc(var(--st) + 70px);transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:999px;font-weight:700;font-size:14px;z-index:1000;opacity:0;transition:opacity .2s;pointer-events:none}
+.toast.show{opacity:1}
+.ai{background:var(--card);border-radius:14px;padding:14px;margin-top:14px}
+.ai h4{margin:0 0 6px;font-size:13px;text-transform:none;color:var(--red);font-weight:800}
+.ai p{margin:0 0 10px;font-size:15px}.ai ul{margin:0 0 10px;padding-left:18px;font-size:14px}.ai li{margin:3px 0}
+.ai li small{color:var(--mute)}.ai .ord{border-top:1px solid var(--line);padding-top:10px}
+.ai .src{font-size:12px;color:var(--mute)}.ai .src a{color:var(--mute)}
+.menu{border:0;background:var(--bg);width:40px;height:40px;border-radius:50%;box-shadow:0 4px 14px #0005;font-size:18px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div id="map"></div>
+
+<div class="top">
+  <div class="brand">Spot<b>ted</b></div>
+  <div class="chips" id="chips"></div>
+  <button class="menu" id="menuBtn" aria-label="Settings">⋯</button>
+</div>
+<button class="loc" id="locBtn" aria-label="My location">◎</button>
+<button class="fab" id="addBtn" aria-label="Add spot">+</button>
+
+<div class="drawer" id="drawer">
+  <div class="handle" id="handle"><div class="hrow"><h2 id="count">0 spots</h2><span id="sub">Tap to see list</span></div></div>
+  <input class="search" id="q" placeholder="Search name, cuisine, city…" autocomplete="off">
+  <div class="list" id="list"></div>
+</div>
+
+<!-- Add sheet -->
+<div class="sheet" id="addSheet"><div class="panel">
+  <h2>Add a spot <button class="x" data-close>✕</button></h2>
+  <label for="link">TikTok link</label>
+  <div class="row"><input class="in" id="link" placeholder="https://www.tiktok.com/…" inputmode="url"><button class="btn" id="pasteBtn" style="flex:0 0 auto">Paste</button></div>
+  <div id="prev"></div>
+  <label for="name">Restaurant</label>
+  <div class="row"><input class="in" id="name" placeholder="Restaurant name"><button class="btn" id="findBtn" style="flex:0 0 auto">Find</button></div>
+  <input class="in" id="near" placeholder="Near (city or neighborhood — optional)" style="margin-top:8px">
+  <div class="results" id="results"></div>
+  <div class="note" id="pickNote"></div>
+  <label>Status</label>
+  <div class="seg" id="seg"><button data-s="want" class="on want">Want to try</button><button data-s="been">Been</button></div>
+  <div class="row"><div><label for="cuisine">Cuisine</label><input class="in" id="cuisine" placeholder="e.g. Pizza"></div>
+    <div style="flex:0 0 110px"><label for="price">Price</label><select class="in" id="price"><option value="">—</option><option>$</option><option>$$</option><option>$$$</option><option>$$$$</option></select></div></div>
+  <label for="notes">Notes</label>
+  <textarea class="in" id="notes" rows="2" placeholder="What to order, who posted it…"></textarea>
+  <button class="btn p" id="saveBtn" style="width:100%;margin-top:16px" disabled>Save to map</button>
+</div></div>
+
+<!-- Detail sheet -->
+<div class="sheet" id="detSheet"><div class="panel detail" id="det"></div></div>
+
+<!-- Backup sheet -->
+<div class="sheet" id="bakSheet"><div class="panel">
+  <h2>Settings <button class="x" data-close>✕</button></h2>
+  <label for="apiKey">Claude API key (for the write-ups)</label>
+  <input class="in" id="apiKey" type="password" placeholder="sk-ant-…" autocomplete="off">
+  <p class="note">Stays on this device only. Each write-up runs a few web searches — roughly 3–6¢.</p>
+  <button class="btn" id="keyBtn" style="width:100%;margin-top:8px">Save key</button>
+  <label style="margin-top:22px">Backup</label>
+  <p class="note" style="font-size:15px">Your spots are saved on this device. Copy a backup now and then, or move your list to another device.</p>
+  <button class="btn" id="expBtn" style="width:100%">Copy backup</button>
+  <label for="impTxt">Restore — paste a backup</label>
+  <textarea class="in" id="impTxt" rows="3"></textarea>
+  <button class="btn" id="impBtn" style="width:100%;margin-top:8px">Restore (merges with current list)</button>
+</div></div>
+
+<div class="toast" id="toast"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+{
+const KEY='spotted.v1';
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let spots=[];try{spots=JSON.parse(localStorage.getItem(KEY)||'[]')}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(spots))}catch(e){toast('Could not save')}};
+if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
+let filter='all',city='';
+const toast=m=>{const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>t.classList.remove('show'),2200)};
+
+/* ---------- map ---------- */
+const map=L.map('map',{zoomControl:false,attributionControl:true}).setView([40.7736,-73.9566],13);
+L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',{maxZoom:20,subdomains:'abcd',
+  attribution:'© OpenStreetMap © CARTO'}).addTo(map);
+const layer=L.layerGroup().addTo(map);
+const icon=s=>L.divIcon({className:'',html:`<div class="pin ${s}"></div>`,iconSize:[30,30],iconAnchor:[15,30]});
+
+const visible=()=>{const q=$('#q').value.trim().toLowerCase();
+  return spots.filter(s=>(filter==='all'||s.status===filter)&&(!city||s.city===city)&&
+    (!q||[s.name,s.cuisine,s.city,s.address,s.notes,s.author].join(' ').toLowerCase().includes(q)))
+    .sort((a,b)=>b.addedAt-a.addedAt)};
+
+function render(fit){
+  const v=visible();
+  layer.clearLayers();
+  v.forEach(s=>L.marker([s.lat,s.lng],{icon:icon(s.status)}).on('click',()=>openDetail(s.id)).addTo(layer));
+  $('#count').textContent=v.length+(v.length===1?' spot':' spots');
+  $('#sub').textContent=spots.length?`${spots.filter(s=>s.status==='been').length} been · ${spots.filter(s=>s.status==='want').length} to try`:'Share a TikTok to start';
+  $('#list').innerHTML=v.length?v.map(s=>`<div class="item" data-id="${esc(s.id)}">
+    <div class="thumb" style="background-image:url('${esc(s.thumb||'')}')"></div>
+    <div><h3>${esc(s.name)}</h3><p>${esc([s.cuisine,s.price,s.city].filter(Boolean).join(' · '))}</p>
+    <span class="tag ${s.status}">${s.status==='been'?'Been':'Want to try'}</span></div></div>`).join('')
+    :`<div class="empty">${spots.length?'Nothing matches.':'No spots yet. In TikTok tap Share → Spotted, or hit + and paste a link.'}</div>`;
+  // chips
+  const cities=[...new Set(spots.map(s=>s.city).filter(Boolean))].sort();
+  $('#chips').innerHTML=[['all','All'],['want','Want to try'],['been','Been']].map(([k,l])=>`<button class="chip ${filter===k?'on':''}" data-f="${k}">${l}</button>`).join('')
+    +cities.map(c=>`<button class="chip ${city===c?'on':''}" data-c="${esc(c)}">${esc(c)}</button>`).join('');
+  if(fit&&v.length){const b=L.latLngBounds(v.map(s=>[s.lat,s.lng]));map.fitBounds(b.pad(.3),{maxZoom:15})}
+}
+$('#chips').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.f)filter=b.dataset.f;if(b.dataset.c!==undefined)city=city===b.dataset.c?'':b.dataset.c;render(true)});
+$('#q').addEventListener('input',()=>render(false));
+$('#q').addEventListener('focus',()=>$('#drawer').classList.add('open'));
+$('#handle').addEventListener('click',()=>$('#drawer').classList.toggle('open'));
+$('#list').addEventListener('click',e=>{const it=e.target.closest('.item');if(!it)return;const s=spots.find(x=>x.id===it.dataset.id);
+  $('#drawer').classList.remove('open');map.setView([s.lat,s.lng],16);openDetail(s.id)});
+$('#locBtn').addEventListener('click',()=>{if(!navigator.geolocation)return toast('Location unavailable');
+  navigator.geolocation.getCurrentPosition(p=>map.setView([p.coords.latitude,p.coords.longitude],15),()=>toast('Location blocked'))});
+
+/* ---------- sheets ---------- */
+const show=id=>$(id).classList.add('show');
+document.querySelectorAll('.sheet').forEach(sh=>sh.addEventListener('click',e=>{if(e.target===sh||e.target.closest('[data-close]'))sh.classList.remove('show')}));
+
+/* ---------- add flow ---------- */
+let draft={},picked=null,status='want';
+function resetAdd(){draft={};picked=null;status='want';['#link','#name','#near','#cuisine','#notes'].forEach(s=>$(s).value='');$('#price').value='';
+  $('#prev').innerHTML='';$('#results').innerHTML='';$('#pickNote').textContent='';setStatus('want');updSave()}
+function setStatus(s){status=s;document.querySelectorAll('#seg button').forEach(b=>{b.className=b.dataset.s===s?'on '+s:''})}
+$('#seg').addEventListener('click',e=>{const b=e.target.closest('button');if(b)setStatus(b.dataset.s)});
+const updSave=()=>{$('#saveBtn').disabled=!(picked&&$('#name').value.trim())};
+$('#name').addEventListener('input',updSave);
+$('#addBtn').addEventListener('click',()=>{resetAdd();show('#addSheet');setTimeout(()=>$('#link').focus(),200)});
+$('#pasteBtn').addEventListener('click',async()=>{try{const t=await navigator.clipboard.readText();$('#link').value=t;loadLink(t)}catch(e){$('#link').focus();toast('Long-press the box to paste')}});
+$('#link').addEventListener('change',()=>loadLink($('#link').value));
+
+const urlIn=t=>(String(t||'').match(/https?:\/\/[^\s"'<>]+/)||[])[0]||'';
+async function loadLink(raw){
+  const url=urlIn(raw);if(!url)return;$('#link').value=url;draft.url=url;
+  $('#prev').innerHTML='<p class="note">Reading the TikTok…</p>';
+  try{
+    const r=await fetch('https://www.tiktok.com/oembed?url='+encodeURIComponent(url));
+    if(!r.ok)throw 0;const j=await r.json();
+    Object.assign(draft,{caption:j.title||'',author:j.author_name||'',thumb:j.thumbnail_url||''});
+    $('#prev').innerHTML=`<div class="preview"><div class="thumb" style="background-image:url('${esc(draft.thumb)}')"></div>
+      <div><b>@${esc(draft.author)}</b><p>${esc(draft.caption)}</p></div></div>`;
+    const g=guess(draft.caption);
+    if(g.name&&!$('#name').value)$('#name').value=g.name;
+    if(g.near&&!$('#near').value)$('#near').value=g.near;
+    if($('#name').value)find();
+    else $('#pickNote').textContent='Couldn’t spot a name in the caption — type it in.';
+  }catch(e){$('#prev').innerHTML='<p class="note">Couldn’t read the caption — type the restaurant name below.</p>';$('#name').focus()}
+}
+// Pull a restaurant name + area out of a TikTok caption
+function guess(c){
+  c=String(c||'');let name='',near='';
+  const pin=c.match(/📍\s*([^\n#|•\-–—]+?)(?:\s*[,|•\-–—]\s*([^\n#|•]+))?(?=\n|#|$|\s{2})/u);
+  if(pin){name=pin[1].trim();near=(pin[2]||'').trim()}
+  if(!name){const at=c.match(/(?:\bat|\bfrom|\bto)\s+@?([A-Z][\w'&.]*(?:\s+[A-Z][\w'&.]*){0,4})/);if(at)name=at[1].trim()}
+  if(!name){const m=c.match(/@([\w.]{3,30})/);if(m)name=m[1].replace(/[._]/g,' ').trim()}
+  if(!near){const cities=['nyc','new york','brooklyn','manhattan','queens','la','los angeles','miami','chicago','london','paris','ithaca','hamptons','sf','san francisco','austin','nashville','boston','philly','philadelphia','dc','vegas','tokyo','rome'];
+    const tags=(c.toLowerCase().match(/#\w+/g)||[]).map(t=>t.slice(1).replace(/(food|eats|foodie|restaurants?)$/,''));
+    const hit=cities.find(x=>tags.includes(x.replace(/\s/g,''))||new RegExp('\\b'+x+'\\b','i').test(c));
+    if(hit)near={nyc:'New York',la:'Los Angeles',sf:'San Francisco',philly:'Philadelphia',dc:'Washington DC',vegas:'Las Vegas'}[hit]||hit.replace(/\b\w/g,l=>l.toUpperCase())}
+  return{name:name.replace(/[^\p{L}\p{N}'&.\s]/gu,'').trim().slice(0,60),near}
+}
+$('#findBtn').addEventListener('click',find);
+$('#name').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();find()}});
+let found=[];
+async function find(){
+  const n=$('#name').value.trim();if(!n)return;
+  const q=[n,$('#near').value.trim()].filter(Boolean).join(' ');
+  $('#results').innerHTML='<p class="note">Searching…</p>';picked=null;updSave();
+  const c=map.getCenter();
+  const bias=$('#near').value.trim()?'':`&lat=${c.lat}&lon=${c.lng}`;
+  try{
+    const r=await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=6${bias}`);
+    const j=await r.json();
+    found=(j.features||[]).map(f=>{const p=f.properties;return{
+      label:p.name||n,lat:f.geometry.coordinates[1],lng:f.geometry.coordinates[0],
+      address:[[p.housenumber,p.street].filter(Boolean).join(' '),p.district||p.locality,p.city||p.county,p.state].filter(Boolean).join(', '),
+      city:p.city||p.county||p.state||'',kind:p.osm_value||''}});
+    if(!found.length){$('#results').innerHTML='';$('#pickNote').textContent='No match. Add a city in "Near", or tap the map later to drop the pin by hand.';
+      found=[{label:n,lat:c.lat,lng:c.lng,address:'Pin at current map center — drag to fix',city:'',kind:'manual'}]}
+    else $('#pickNote').textContent='Pick the right one.';
+    $('#results').innerHTML=found.map((f,i)=>`<button class="res" data-i="${i}"><b>${esc(f.label)}</b><small>${esc([f.kind.replace(/_/g,' '),f.address].filter(Boolean).join(' · '))}</small></button>`).join('');
+    if(found.length===1||/restaurant|cafe|bar|fast_food|pub|bakery|ice_cream/.test(found[0].kind))pick(0);
+  }catch(e){$('#results').innerHTML='';$('#pickNote').textContent='Search failed — check your connection.'}
+}
+function pick(i){picked=found[i];document.querySelectorAll('.res').forEach((b,j)=>b.classList.toggle('on',j===+i));
+  if(picked.kind&&!$('#cuisine').value&&!/restaurant|manual|yes/.test(picked.kind))$('#cuisine').value=picked.kind.replace(/_/g,' ').replace(/\b\w/,l=>l.toUpperCase());
+  updSave()}
+$('#results').addEventListener('click',e=>{const b=e.target.closest('.res');if(b)pick(b.dataset.i)});
+
+$('#saveBtn').addEventListener('click',()=>{
+  const dup=draft.url&&spots.find(s=>s.url===draft.url);
+  const s={id:dup?dup.id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),
+    name:$('#name').value.trim(),lat:picked.lat,lng:picked.lng,address:picked.address,city:picked.city,
+    cuisine:$('#cuisine').value.trim(),price:$('#price').value,notes:$('#notes').value.trim(),status,
+    url:draft.url||'',caption:draft.caption||'',author:draft.author||'',thumb:draft.thumb||'',addedAt:dup?dup.addedAt:Date.now()};
+  spots=spots.filter(x=>x.id!==s.id).concat(s);save();
+  $('#addSheet').classList.remove('show');filter='all';city='';render(false);map.setView([s.lat,s.lng],16);
+  toast(dup?'Updated':'Saved to map');
+  if(picked.kind==='manual')openDetail(s.id);
+  if(!s.ai)writeUp(s.id);
+});
+
+/* ---------- detail ---------- */
+function openDetail(id){
+  const s=spots.find(x=>x.id===id);if(!s)return;
+  const ll=`${s.lat},${s.lng}`;
+  $('#det').innerHTML=`<h2>${esc(s.name)} <button class="x" data-close>✕</button></h2>
+    ${s.thumb?`<div class="thumb" style="background-image:url('${esc(s.thumb)}')"></div>`:''}
+    <p class="note" style="font-size:15px;color:var(--ink)">${esc([s.cuisine,s.price].filter(Boolean).join(' · '))}</p>
+    <p class="note">${esc(s.address)}</p>
+    ${s.notes?`<p style="margin:10px 0 0">${esc(s.notes)}</p>`:''}
+    ${s.caption?`<p class="note">@${esc(s.author)}: ${esc(s.caption)}</p>`:''}
+    <div id="aiBox" data-id="${esc(s.id)}">${aiHtml(s)}</div>
+    <div class="seg" style="margin-top:14px" id="dseg"><button data-s="want" class="${s.status==='want'?'on want':''}">Want to try</button><button data-s="been" class="${s.status==='been'?'on been':''}">Been</button></div>
+    <div class="acts">
+      ${s.url?`<a class="btn p" href="${esc(s.url)}" target="_blank" rel="noopener">Watch TikTok</a>`:''}
+      <a class="btn" href="https://maps.apple.com/?q=${encodeURIComponent(s.name)}&ll=${ll}&daddr=${ll}" target="_blank" rel="noopener">Apple Maps</a>
+      <a class="btn" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(s.name+' '+s.address)}" target="_blank" rel="noopener">Google Maps</a>
+      <button class="btn" id="moveBtn">Move pin</button>
+      <button class="btn danger" id="delBtn">Delete</button>
+    </div>`;
+  show('#detSheet');
+  $('#dseg').onclick=e=>{const b=e.target.closest('button');if(!b)return;s.status=b.dataset.s;save();render(false);openDetail(id)};
+  $('#delBtn').onclick=()=>{if($('#delBtn').dataset.sure){spots=spots.filter(x=>x.id!==id);save();render(false);$('#detSheet').classList.remove('show');toast('Deleted')}
+    else{$('#delBtn').dataset.sure=1;$('#delBtn').textContent='Tap again to delete'}};
+  const rg=$('#aiGo');if(rg)rg.onclick=()=>writeUp(id);
+  $('#moveBtn').onclick=()=>{$('#detSheet').classList.remove('show');toast('Tap the map where it actually is');
+    map.once('click',e=>{s.lat=e.latlng.lat;s.lng=e.latlng.lng;save();render(false);toast('Pin moved')})};
+}
+
+/* ---------- Claude write-up ---------- */
+const AKEY='spotted.key';
+const getKey=()=>{try{return localStorage.getItem(AKEY)||''}catch(e){return''}};
+const busy=new Set();
+function aiHtml(s){
+  if(busy.has(s.id))return'<div class="ai"><h4>Claude</h4><p class="note" style="margin:0">Researching the menu…</p></div>';
+  const a=s.ai;
+  if(!a)return`<div class="ai"><h4>Claude</h4><p class="note" style="margin:0 0 10px">${getKey()?'No write-up yet.':'Add your Claude API key in ⋯ Settings to get a write-up.'}</p>${getKey()?'<button class="btn" id="aiGo">Write it up</button>':''}</div>`;
+  const li=x=>`<li><b>${esc(x.item)}</b>${x.why?` <small>— ${esc(x.why)}</small>`:''}</li>`;
+  const dishes=(a.signatures||[]).filter(x=>x.type!=='drink'),drinks=(a.signatures||[]).filter(x=>x.type==='drink');
+  return`<div class="ai"><h4>About</h4><p>${esc(a.description)}</p>
+    ${dishes.length?`<h4>Signature dishes</h4><ul>${dishes.map(li).join('')}</ul>`:''}
+    ${drinks.length?`<h4>Signature drinks</h4><ul>${drinks.map(li).join('')}</ul>`:''}
+    ${a.order&&a.order.items?`<div class="ord"><h4>Recommended order${a.order.for?' · '+esc(a.order.for):''}</h4><ul>${a.order.items.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>${a.order.note?`<p class="note" style="margin:0 0 8px">${esc(a.order.note)}</p>`:''}</div>`:''}
+    ${(a.sources||[]).length?`<div class="src">Sources: ${a.sources.slice(0,4).map(u=>`<a href="${esc(u.url)}" target="_blank" rel="noopener">${esc(u.title||new URL(u.url).hostname)}</a>`).join(' · ')}</div>`:''}
+    <button class="btn" id="aiGo" style="margin-top:10px;width:100%">Redo write-up</button></div>`}
+function refreshAi(id){const box=$('#aiBox');const s=spots.find(x=>x.id===id);
+  if(box&&s&&$('#detSheet').classList.contains('show')&&box.dataset.id===id){box.innerHTML=aiHtml(s);const g=$('#aiGo');if(g)g.onclick=()=>writeUp(id)}}
+async function writeUp(id){
+  const s=spots.find(x=>x.id===id),key=getKey();if(!s||!key||busy.has(id))return;
+  busy.add(id);refreshAi(id);
+  const prompt=`Research this restaurant with web search, then reply with ONLY a JSON object, no prose before or after.
+
+Restaurant: ${s.name}
+Address: ${s.address}
+${s.caption?`TikTok caption that put it on my radar: ${s.caption}`:''}
+
+JSON shape:
+{"description":"2-3 sentences: what the place is, the vibe, price level, what it's known for. Plain and specific, no hype.",
+ "cuisine":"short cuisine label, e.g. Neapolitan pizza",
+ "price":"$, $$, $$$ or $$$$",
+ "signatures":[{"item":"dish or drink name as it appears on the menu","type":"dish" or "drink","why":"under 12 words"}],
+ "order":{"for":"2 people","items":["item — short reason", "..."],"note":"one tip: reservations, wait, best time, what to skip"}}
+
+Give 3-6 signature dishes and 1-3 signature drinks (cocktails, house drinks, coffee — whatever they're known for; omit drinks if nothing stands out). The order should be a realistic meal for two built from the signatures. Only include items you found evidence for in reviews, the menu, or press; don't invent.`;
+  try{
+    const r=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'content-type':'application/json','x-api-key':key,
+      'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},
+      body:JSON.stringify({model:'claude-sonnet-5-5',max_tokens:2000,messages:[{role:'user',content:prompt}],
+        tools:[{type:'web_search_20250305',name:'web_search',max_uses:5}]})});
+    const j=await r.json();
+    if(!r.ok)throw new Error(j.error&&j.error.message||('HTTP '+r.status));
+    const text=(j.content||[]).filter(b=>b.type==='text').map(b=>b.text).join('');
+    const m=text.match(/\{[\s\S]*\}/);if(!m)throw new Error('No write-up came back');
+    const a=JSON.parse(m[0]);
+    const sources=[];(j.content||[]).forEach(b=>{if(b.type==='web_search_tool_result'&&Array.isArray(b.content))b.content.forEach(x=>{if(x.url&&!sources.some(y=>y.url===x.url))sources.push({url:x.url,title:x.title})})});
+    a.sources=sources;
+    s.ai=a;if(!s.cuisine&&a.cuisine)s.cuisine=a.cuisine;if(!s.price&&/^\$+$/.test(a.price||''))s.price=a.price;
+    save();render(false);toast(`Write-up ready: ${s.name}`);
+  }catch(e){toast('Write-up failed: '+String(e.message||e).slice(0,60))}
+  finally{busy.delete(id);refreshAi(id)}
+}
+$('#apiKey').value=getKey();
+$('#keyBtn').addEventListener('click',()=>{try{localStorage.setItem(AKEY,$('#apiKey').value.trim())}catch(e){}toast('Key saved');$('#bakSheet').classList.remove('show')});
+
+/* ---------- backup ---------- */
+$('#menuBtn').addEventListener('click',()=>show('#bakSheet'));
+$('#expBtn').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(JSON.stringify(spots));toast(`Copied ${spots.length} spots`)}catch(e){$('#impTxt').value=JSON.stringify(spots);toast('Select the text and copy')}});
+$('#impBtn').addEventListener('click',()=>{try{const a=JSON.parse($('#impTxt').value);if(!Array.isArray(a))throw 0;
+  const ids=new Set(spots.map(s=>s.id));a.forEach(s=>{if(s&&s.id&&isFinite(s.lat)&&isFinite(s.lng)&&!ids.has(s.id))spots.push(s)});
+  save();render(true);$('#bakSheet').classList.remove('show');toast('Restored')}catch(e){toast('That isn’t a valid backup')}});
+
+/* ---------- share-sheet entry: ?add=<link> ---------- */
+render(true);
+const qs=new URLSearchParams(location.search);
+const incoming=urlIn([qs.get('add'),qs.get('url'),qs.get('text')].filter(Boolean).join(' '));
+if(incoming){history.replaceState(null,'',location.pathname);resetAdd();show('#addSheet');$('#link').value=incoming;loadLink(incoming)}
+
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+}
+</script>
+</body>
+</html>
