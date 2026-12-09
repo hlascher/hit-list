@@ -158,8 +158,8 @@ const toast=m=>{const t=$('#toast');t.textContent=m;t.classList.add('show');clea
 
 /* ---------- map ---------- */
 const map=L.map('map',{zoomControl:false,attributionControl:true}).setView([40.7736,-73.9566],13);
-L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',{maxZoom:20,subdomains:'abcd',
-  attribution:'© OpenStreetMap © CARTO'}).addTo(map);
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,
+  attribution:'© OpenStreetMap contributors'}).addTo(map);
 const layer=L.layerGroup().addTo(map);
 const icon=s=>L.divIcon({className:'',html:`<div class="pin ${s}"></div>`,iconSize:[30,30],iconAnchor:[15,30]});
 
@@ -218,9 +218,13 @@ async function loadLink(raw){
   try{
     const r=await fetch('https://www.tiktok.com/oembed?url='+encodeURIComponent(url));
     if(!r.ok)throw 0;const j=await r.json();
-    Object.assign(draft,{caption:j.title||'',author:j.author_name||'',thumb:j.thumbnail_url||''});
+    let cap=j.title||'',au=j.author_name||'';
+    if(!cap&&j.html){try{const d=new DOMParser().parseFromString(j.html,'text/html');const bq=d.querySelector('blockquote section')||d.body;
+      cap=[...bq.childNodes].map(n=>n.textContent).join(' ').replace(/\s+/g,' ').trim();const a=d.querySelector('a[title^="@"]');if(a&&!au)au=a.title.slice(1)}catch(e){}}
+    if(!au){const m=url.match(/@([\w.]+)/);if(m)au=m[1]}
+    Object.assign(draft,{caption:cap,author:au,thumb:j.thumbnail_url||''});
     $('#prev').innerHTML=`<div class="preview"><div class="thumb" style="background-image:url('${esc(draft.thumb)}')"></div>
-      <div><b>@${esc(draft.author)}</b><p>${esc(draft.caption)}</p></div></div>`;
+      <div><b>${draft.author?'@'+esc(draft.author):'TikTok'}</b><p>${esc(draft.caption)||'No caption on this one.'}</p></div></div>`;
     const g=guess(draft.caption);
     if(g.name&&!$('#name').value)$('#name').value=g.name;
     if(g.near&&!$('#near').value)$('#near').value=g.near;
