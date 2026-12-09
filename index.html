@@ -398,7 +398,7 @@ $('#keyBtn').addEventListener('click',()=>{try{localStorage.setItem(AKEY,$('#api
 async function askClaude(prompt,uses,opts){
   opts=opts||{};
   const attempts=[];
-  const withImg=opts.image?[{type:'image',source:{type:'url',url:opts.image}}]:[];
+  const withImg=(opts.images||[]).map(b=>({type:'image',source:{type:'base64',media_type:'image/jpeg',data:b}})).concat(opts.image?[{type:'image',source:{type:'url',url:opts.image}}]:[]);
   const ws={type:'web_search_20250305',name:'web_search',max_uses:uses};
   const wf={type:'web_fetch_20260318',name:'web_fetch',max_uses:3};
   if(opts.fetch&&withImg.length)attempts.push({img:withImg,tools:[ws,wf]});
@@ -430,20 +430,50 @@ async function geocode(q){
     const f=j.features&&j.features[0];if(f)return{lat:f.geometry.coordinates[1],lng:f.geometry.coordinates[0]}}catch(e){}
   return null}
 async function getTikTok(url){
-  const d={url,caption:'',author:'',thumb:''};
-  try{const j=await (await fetch('https://www.tiktok.com/oembed?url='+encodeURIComponent(url))).json();
-    d.caption=j.title||'';d.author=j.author_name||'';d.thumb=j.thumbnail_url||'';
-    if(!d.caption&&j.html){const doc=new DOMParser().parseFromString(j.html,'text/html');d.caption=(doc.body.textContent||'').replace(/\s+/g,' ').trim()}
-  }catch(e){}
+  const d={url,caption:'',author:'',thumb:'',cover:'',video:null,duration:0,frames:[],transcript:''};
+  try{const j=await (await fetch('https://www.tikwm.com/api/?hd=0&url='+encodeURIComponent(url))).json();
+    if(j&&j.code===0&&j.data){const x=j.data;d.caption=x.title||'';d.author=(x.author&&x.author.unique_id)||'';d.cover=x.cover||x.origin_cover||'';
+      d.duration=+x.duration||0;d.play=x.play||'';d.music=(x.music_info&&x.music_info.title)||''}}catch(e){}
+  if(!d.caption){try{const j=await (await fetch('https://www.tiktok.com/oembed?url='+encodeURIComponent(url))).json();
+    d.caption=j.title||'';d.author=d.author||j.author_name||'';d.cover=d.cover||j.thumbnail_url||''}catch(e){}}
   if(!d.author){const m=url.match(/@([\w.]+)/);if(m)d.author=m[1]}
+  if(d.play){try{const r=await fetch(d.play);if(r.ok){const b=await r.blob();if(b.size<60e6)d.video=b}}catch(e){}}
   return d}
+// Grab still frames from the video (on-screen text, signs, menus)
+function grabFrames(blob,dur){return new Promise(res=>{
+  const out=[];const v=document.createElement('video');v.muted=true;v.playsInline=true;v.preload='auto';
+  const url=URL.createObjectURL(blob);v.src=url;let i=0,times=[];const done=()=>{URL.revokeObjectURL(url);res(out)};
+  const t0=setTimeout(done,20000);
+  v.addEventListener('loadedmetadata',()=>{const D=isFinite(v.duration)&&v.duration?v.duration:(dur||10);
+    times=[0.4,1.2,2.5,4,6.5,10,15].filter(t=>t<D-0.2);if(!times.length)times=[0];v.currentTime=times[0]});
+  v.addEventListener('seeked',()=>{try{const c=document.createElement('canvas');const w=480,hh=Math.round(w*(v.videoHeight||16)/(v.videoWidth||9));
+      c.width=w;c.height=hh;c.getContext('2d').drawImage(v,0,0,w,hh);out.push(c.toDataURL('image/jpeg',0.62).split(',')[1])}catch(e){}
+    i++;if(i<times.length)v.currentTime=times[i];else{clearTimeout(t0);done()}});
+  v.addEventListener('error',()=>{clearTimeout(t0);done()});v.load()})}
+function smallThumb(b64){return new Promise(res=>{const im=new Image();im.onload=()=>{const c=document.createElement('canvas');c.width=160;c.height=Math.round(160*im.height/im.width);
+  c.getContext('2d').drawImage(im,0,0,c.width,c.height);res(c.toDataURL('image/jpeg',0.6))};im.onerror=()=>res('');im.src='data:image/jpeg;base64,'+b64})}
+// Speech-to-text on the device (Whisper tiny, downloaded once and cached)
+let asr=null;
+async function transcribe(blob){
+  try{
+    const ab=await blob.arrayBuffer();const ctx=new (window.AudioContext||window.webkitAudioContext)();
+    const buf=await new Promise((ok,no)=>ctx.decodeAudioData(ab,ok,no));ctx.close&&ctx.close();
+    const secs=Math.min(buf.duration,60);const off=new OfflineAudioContext(1,Math.ceil(16000*secs),16000);
+    const src=off.createBufferSource();src.buffer=buf;src.connect(off.destination);src.start(0);
+    const pcm=(await off.startRendering()).getChannelData(0);
+    if(!asr){const T=await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.5.1');
+      asr=await T.pipeline('automatic-speech-recognition','onnx-community/whisper-tiny.en',{dtype:'q8'})}
+    const r=await asr(pcm,{chunk_length_s:30,stride_length_s:5});
+    return (r&&r.text||'').trim().slice(0,3000)
+  }catch(e){return''}}
 const RPROMPT=(url,tt)=>`A TikTok food video is about one restaurant, bar, cafe or bakery. Work out which one, then research it with web search. Reply with ONLY a JSON object, no prose.
-${tt.thumb?"The attached image is the video's cover frame: read any on-screen text, signage, logos, menus, packaging or storefronts in it — these often name the place.":''}
-If you have a web_fetch tool, fetch the TikTok link itself first to read the full description, on-screen text, location tag and comments.
+${tt.frames.length?`The ${tt.frames.length} attached images are frames from the video in time order (first second onward). Read on-screen text, captions burned into the video, signage, logos, menus, receipts, packaging and storefronts — these often name the place.`:''}
+${tt.transcript?`What's said in the video (auto-transcribed, may have errors — restaurant names are often misheard, so check spellings with search): "${tt.transcript}"`:''}
 
 TikTok link: ${url}
 Creator: @${tt.author||'unknown'}
-Caption: ${tt.caption||'(none available — search the link and creator to find what the video is about)'}
+Caption: ${tt.caption||'(none available — search the link and creator to find what the video is about)'}${tt.music?`
+Sound: ${tt.music}`:''}
 
 If the caption doesn't name the place, search for the link, the creator's recent posts, and distinctive words from the caption. If you genuinely can't identify one specific place, set "found" to false.
 
@@ -469,9 +499,13 @@ function pump(){while(running<2&&queue.length){const id=queue.shift();running++;
 async function research(id){
   const s=spots.find(x=>x.id===id);if(!s)return;
   if(!getKey()){s.pending=false;s.failed=true;s.name='Needs your Claude key';save();render(false);return}
-  const tt=await getTikTok(s.url);Object.assign(s,{caption:tt.caption,author:tt.author,thumb:tt.thumb});
+  const tt=await getTikTok(s.url);Object.assign(s,{caption:tt.caption,author:tt.author});save();render(false);
+  if(tt.video){const [fr,tx]=await Promise.all([grabFrames(tt.video,tt.duration),Promise.race([transcribe(tt.video),new Promise(r=>setTimeout(()=>r(''),90000))])]);
+    tt.frames=fr;tt.transcript=tx;tt.video=null}
+  if(tt.frames.length){s.thumb=await smallThumb(tt.frames[Math.min(1,tt.frames.length-1)])}else if(tt.cover)s.thumb=tt.cover;
+  s.transcript=tt.transcript;save();render(false);
   try{
-    const a=await askClaude(RPROMPT(s.url,tt),7,{image:tt.thumb,fetch:true});
+    const a=await askClaude(RPROMPT(s.url,tt),7,{images:tt.frames,image:tt.frames.length?'':tt.cover,fetch:true});
     if(!a.found||!a.name)throw new Error('Couldn’t tell which place this is');
     let pos=await geocode([a.name,a.address,a.city].filter(Boolean).join(', '));
     if(!pos&&a.address)pos=await geocode([a.address,a.city].filter(Boolean).join(', '));
@@ -487,6 +521,8 @@ async function research(id){
 function finishByHand(s){
   resetAdd();show('#addSheet');$('#link').value=s.url||'';draft={url:s.url,caption:s.caption,author:s.author,thumb:s.thumb,editId:s.id};
   $('#prev').innerHTML=`<div class="preview"><div class="thumb" style="background-image:url('${esc(s.thumb||'')}')"></div><div><b>${s.author?'@'+esc(s.author):'TikTok'}</b><p>${esc(s.err||'')} ${esc(s.caption||'')}</p></div></div>`;
+  $('#prev').insertAdjacentHTML('beforeend','<button class="btn" id="retryBtn" style="width:100%;margin-top:8px">Try the research again</button>');
+  $('#retryBtn').onclick=()=>{$('#addSheet').classList.remove('show');s.failed=false;s.pending=true;s.name='Researching…';save();render(false);queue.push(s.id);pump()};
   const g=guess(s.caption);if(g.name)$('#name').value=g.name;if(g.near)$('#near').value=g.near;if(g.name)find();
 }
 /* ---------- inbox: links sent from the share sheet while the app was closed ---------- */
