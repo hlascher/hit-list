@@ -255,12 +255,15 @@ async function find(){
   const c=map.getCenter();
   const bias=$('#near').value.trim()?'':`&lat=${c.lat}&lon=${c.lng}`;
   try{
-    const r=await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=6${bias}`);
-    const j=await r.json();
-    found=(j.features||[]).map(f=>{const p=f.properties;return{
-      label:p.name||n,lat:f.geometry.coordinates[1],lng:f.geometry.coordinates[0],
-      address:[[p.housenumber,p.street].filter(Boolean).join(' '),p.district||p.locality,p.city||p.county,p.state].filter(Boolean).join(', '),
-      city:p.city||p.county||p.state||'',kind:p.osm_value||''}});
+    const photon=fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=6${bias}`).then(r=>r.json()).then(j=>{
+      const out=(j.features||[]).map(f=>{const p=f.properties;return{label:p.name||n,lat:f.geometry.coordinates[1],lng:f.geometry.coordinates[0],
+        address:[[p.housenumber,p.street].filter(Boolean).join(' '),p.district||p.locality,p.city||p.county,p.state].filter(Boolean).join(', '),
+        city:p.city||p.county||p.state||'',kind:p.osm_value||''}});if(!out.length)throw 0;return out});
+    const nomi=fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=6&q=${encodeURIComponent(q)}`).then(r=>r.json()).then(j=>{
+      const out=(j||[]).map(x=>{const a=x.address||{};return{label:x.name||n,lat:+x.lat,lng:+x.lon,
+        address:[[a.house_number,a.road].filter(Boolean).join(' '),a.suburb||a.neighbourhood,a.city||a.town||a.village||a.county,a.state].filter(Boolean).join(', '),
+        city:a.city||a.town||a.village||a.county||'',kind:x.type||''}});if(!out.length)throw 0;return out});
+    found=await Promise.any([photon,nomi]).catch(()=>[]);
     if(!found.length){$('#results').innerHTML='';$('#pickNote').textContent='No match. Add a city in "Near", or tap the map later to drop the pin by hand.';
       found=[{label:n,lat:c.lat,lng:c.lng,address:'Pin at current map center — drag to fix',city:'',kind:'manual'}]}
     else $('#pickNote').textContent='Pick the right one.';
