@@ -140,6 +140,9 @@ label{display:block;font-size:13px;color:var(--mute);margin:12px 0 5px;font-weig
   <input class="in" id="apiKey" type="password" placeholder="sk-ant-…" autocomplete="off">
   <p class="note">Stays on this device only. Each write-up runs a few web searches — roughly 3–6¢.</p>
   <button class="btn" id="keyBtn" style="width:100%;margin-top:8px">Save key</button>
+  <label for="ghKey" style="margin-top:22px">Inbox token (for sharing from TikTok)</label>
+  <input class="in" id="ghKey" type="password" placeholder="github_pat_…" autocomplete="off">
+  <button class="btn" id="ghBtn" style="width:100%;margin-top:8px">Save token</button>
   <label style="margin-top:22px">Backup</label>
   <p class="note" style="font-size:15px">Your spots are saved on this device. Copy a backup now and then, or move your list to another device.</p>
   <button class="btn" id="expBtn" style="width:100%">Copy backup</button>
@@ -178,10 +181,13 @@ const visible=()=>{const q=$('#q').value.trim().toLowerCase();
 function render(fit){
   const v=visible();
   layer.clearLayers();
-  v.forEach(s=>L.marker([s.lat,s.lng],{icon:icon(s.status)}).on('click',()=>openDetail(s.id)).addTo(layer));
+  v.filter(s=>isFinite(s.lat)&&s.lat!==undefined).forEach(s=>L.marker([s.lat,s.lng],{icon:icon(s.status)}).on('click',()=>openDetail(s.id)).addTo(layer));
   $('#count').textContent=v.length+(v.length===1?' spot':' spots');
   $('#sub').textContent=spots.length?`${spots.filter(s=>s.status==='been').length} been · ${spots.filter(s=>s.status==='want').length} to try`:'Share a TikTok to start';
-  $('#list').innerHTML=v.length?v.map(s=>`<div class="item" data-id="${esc(s.id)}">
+  $('#list').innerHTML=v.length?v.map(s=>s.pending||s.failed?`<div class="item" data-id="${esc(s.id)}">
+    <div class="thumb" style="background-image:url('${esc(s.thumb||'')}')"></div>
+    <div><h3>${esc(s.name)}</h3><p>${s.pending?'Finding the spot and reading the menu…':esc(s.err||'Couldn’t finish')+' — tap to fill in'}</p>
+    <span class="tag ${s.pending?'want':'been'}" style="${s.failed?'background:#ffb02022;color:#ffb020':''}">${s.pending?'Researching':'Needs a hand'}</span></div></div>`:`<div class="item" data-id="${esc(s.id)}">
     <div class="thumb" style="background-image:url('${esc(s.thumb||'')}')"></div>
     <div><h3>${esc(s.name)}</h3><p>${esc([s.cuisine,s.price,s.city].filter(Boolean).join(' · '))}</p>
     <span class="tag ${s.status}">${s.status==='been'?'Been':'Want to try'}</span></div></div>`).join('')
@@ -190,7 +196,7 @@ function render(fit){
   const cities=[...new Set(spots.map(s=>s.city).filter(Boolean))].sort();
   $('#chips').innerHTML=[['all','All'],['want','Want to try'],['been','Been']].map(([k,l])=>`<button class="chip ${filter===k?'on':''}" data-f="${k}">${l}</button>`).join('')
     +cities.map(c=>`<button class="chip ${city===c?'on':''}" data-c="${esc(c)}">${esc(c)}</button>`).join('');
-  if(fit&&v.length){const b=L.latLngBounds(v.map(s=>[s.lat,s.lng]));map.fitBounds(b.pad(.3),{maxZoom:15})}
+  const vp=v.filter(s=>s.lat!==undefined);if(fit&&vp.length){const b=L.latLngBounds(vp.map(s=>[s.lat,s.lng]));map.fitBounds(b.pad(.3),{maxZoom:15})}
 }
 $('#chips').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
   if(b.dataset.f)filter=b.dataset.f;if(b.dataset.c!==undefined)city=city===b.dataset.c?'':b.dataset.c;render(true)});
@@ -198,6 +204,7 @@ $('#q').addEventListener('input',()=>render(false));
 $('#q').addEventListener('focus',()=>$('#drawer').classList.add('open'));
 $('#handle').addEventListener('click',()=>$('#drawer').classList.toggle('open'));
 $('#list').addEventListener('click',e=>{const it=e.target.closest('.item');if(!it)return;const s=spots.find(x=>x.id===it.dataset.id);
+  if(s.pending)return toast('Still researching this one');if(s.failed){$('#drawer').classList.remove('open');return finishByHand(s)}
   $('#drawer').classList.remove('open');map.setView([s.lat,s.lng],16);openDetail(s.id)});
 $('#locBtn').addEventListener('click',()=>{if(!navigator.geolocation)return toast('Location unavailable');
   navigator.geolocation.getCurrentPosition(p=>map.setView([p.coords.latitude,p.coords.longitude],15),()=>toast('Location blocked'))});
@@ -430,17 +437,8 @@ async function getTikTok(url){
   }catch(e){}
   if(!d.author){const m=url.match(/@([\w.]+)/);if(m)d.author=m[1]}
   return d}
-async function autoAdd(url){
-  const busyEl=$('#busy'),T=$('#busyT'),P=$('#busyP');
-  if(!getKey()){resetAdd();show('#addSheet');$('#link').value=url;loadLink(url);
-    toast('Add your Claude key in ⋯ Settings to make this automatic');return}
-  const dup=spots.find(s=>s.url===url);if(dup){toast('Already on your list');map.setView([dup.lat,dup.lng],16);openDetail(dup.id);return}
-  busyEl.classList.add('show');T.textContent='Reading the TikTok…';P.textContent='Grabbing the caption and creator';
-  const tt=await getTikTok(url);
-  T.textContent='Finding the spot…';P.textContent='Researching the restaurant, menu and reviews';
-  try{
-    const a=await askClaude(`A TikTok food video is about one restaurant, bar, cafe or bakery. Work out which one, then research it with web search. Reply with ONLY a JSON object, no prose.
-${tt.thumb?'The attached image is the video\'s cover frame: read any on-screen text, signage, logos, menus, packaging or storefronts in it — these often name the place.':''}
+const RPROMPT=(url,tt)=>`A TikTok food video is about one restaurant, bar, cafe or bakery. Work out which one, then research it with web search. Reply with ONLY a JSON object, no prose.
+${tt.thumb?"The attached image is the video's cover frame: read any on-screen text, signage, logos, menus, packaging or storefronts in it — these often name the place.":''}
 If you have a web_fetch tool, fetch the TikTok link itself first to read the full description, on-screen text, location tag and comments.
 
 TikTok link: ${url}
@@ -450,41 +448,62 @@ Caption: ${tt.caption||'(none available — search the link and creator to find 
 If the caption doesn't name the place, search for the link, the creator's recent posts, and distinctive words from the caption. If you genuinely can't identify one specific place, set "found" to false.
 
 JSON shape:
-{"found":true,
- "name":"official restaurant name",
- "address":"street address",
- "neighborhood":"neighborhood",
- "city":"city",
- "lat":0.0,"lng":0.0,
- "cuisine":"short label, e.g. Neapolitan pizza",
- "price":"$, $$, $$$ or $$$$",
+{"found":true,"name":"official restaurant name","address":"street address","neighborhood":"neighborhood","city":"city","lat":0.0,"lng":0.0,
+ "cuisine":"short label, e.g. Neapolitan pizza","price":"$, $$, $$$ or $$$$",
  "description":"2-3 sentences: what the place is, the vibe, what it's known for. Plain and specific, no hype.",
  "signatures":[{"item":"menu name","type":"dish" or "drink","why":"under 12 words"}],
  "order":{"for":"2 people","items":["item — short reason"],"note":"one tip: reservations, wait, best time, what to skip"}}
 
-3-6 signature dishes, 1-3 signature drinks (omit drinks if nothing stands out). The order is a realistic meal for two built from the signatures. Only include items you found evidence for; don't invent.`,7,{image:tt.thumb,fetch:true});
-    if(!a.found||!a.name)throw new Error('notfound');
-    T.textContent=a.name;P.textContent='Dropping the pin';
+3-6 signature dishes, 1-3 signature drinks (omit drinks if nothing stands out). The order is a realistic meal for two built from the signatures. Only include items you found evidence for; don't invent.`;
+let running=0;const queue=[];
+// Add a link without blocking: shows a "researching" row, fills itself in when done
+function enqueue(url,issue){
+  url=urlIn(url);if(!url)return;
+  const have=spots.find(s=>s.url===url);
+  if(have){if(issue)closeIssue(issue);if(!have.pending&&!have.failed)return;if(have.pending)return}
+  const s=have||{id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),url,name:'Researching…',status:'want',addedAt:Date.now()};
+  s.pending=true;s.failed=false;s.issue=issue||s.issue;if(!have)spots.push(s);save();render(false);
+  queue.push(s.id);pump();
+}
+function pump(){while(running<2&&queue.length){const id=queue.shift();running++;research(id).finally(()=>{running--;pump()})}}
+async function research(id){
+  const s=spots.find(x=>x.id===id);if(!s)return;
+  if(!getKey()){s.pending=false;s.failed=true;s.name='Needs your Claude key';save();render(false);return}
+  const tt=await getTikTok(s.url);Object.assign(s,{caption:tt.caption,author:tt.author,thumb:tt.thumb});
+  try{
+    const a=await askClaude(RPROMPT(s.url,tt),7,{image:tt.thumb,fetch:true});
+    if(!a.found||!a.name)throw new Error('Couldn’t tell which place this is');
     let pos=await geocode([a.name,a.address,a.city].filter(Boolean).join(', '));
     if(!pos&&a.address)pos=await geocode([a.address,a.city].filter(Boolean).join(', '));
     if(!pos&&isFinite(a.lat)&&isFinite(a.lng)&&(a.lat||a.lng))pos={lat:+a.lat,lng:+a.lng};
-    if(!pos)throw new Error('nopin');
-    const s={id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),name:a.name,lat:pos.lat,lng:pos.lng,
-      address:[a.address,a.neighborhood,a.city].filter(Boolean).join(', '),city:a.city||'',near:a.neighborhood||'',
-      cuisine:a.cuisine||'',price:/^\$+$/.test(a.price||'')?a.price:'',notes:'',status:'want',
-      url,caption:tt.caption,author:tt.author,thumb:tt.thumb,addedAt:Date.now(),
-      ai:{description:a.description,signatures:a.signatures,order:a.order,sources:a.sources,cuisine:a.cuisine,price:a.price}};
-    spots.push(s);save();filter='all';city='';render(false);map.setView([s.lat,s.lng],16);
-    busyEl.classList.remove('show');toast('Added to your Hit List');openDetail(s.id);
-  }catch(e){
-    busyEl.classList.remove('show');
-    resetAdd();show('#addSheet');$('#link').value=url;draft={url,caption:tt.caption,author:tt.author,thumb:tt.thumb};
-    $('#prev').innerHTML=`<div class="preview"><div class="thumb" style="background-image:url('${esc(tt.thumb)}')"></div><div><b>${tt.author?'@'+esc(tt.author):'TikTok'}</b><p>${esc(tt.caption)||'No caption on this one.'}</p></div></div>`;
-    const g=guess(tt.caption);if(g.name)$('#name').value=g.name;if(g.near)$('#near').value=g.near;if(g.name)find();
-    toast(e.message==='notfound'?'Couldn’t tell which place this is — type the name':e.message==='nopin'?'Found it but not the address — pick it below':'Research failed: '+String(e.message).slice(0,50));
-  }
+    if(!pos)throw new Error('Found it but not the address');
+    Object.assign(s,{name:a.name,lat:pos.lat,lng:pos.lng,address:[a.address,a.neighborhood,a.city].filter(Boolean).join(', '),
+      city:a.city||'',near:a.neighborhood||'',cuisine:a.cuisine||'',price:/^\$+$/.test(a.price||'')?a.price:'',notes:s.notes||'',
+      ai:{description:a.description,signatures:a.signatures,order:a.order,sources:a.sources},pending:false,failed:false,err:''});
+    save();render(false);toast(`Added ${s.name}`);
+  }catch(e){s.pending=false;s.failed=true;s.err=String(e.message||e).slice(0,80);s.name=s.author?`From @${s.author}`:'TikTok link';save();render(false)}
+  if(s.issue){closeIssue(s.issue);delete s.issue;save()}
 }
+function finishByHand(s){
+  resetAdd();show('#addSheet');$('#link').value=s.url||'';draft={url:s.url,caption:s.caption,author:s.author,thumb:s.thumb,editId:s.id};
+  $('#prev').innerHTML=`<div class="preview"><div class="thumb" style="background-image:url('${esc(s.thumb||'')}')"></div><div><b>${s.author?'@'+esc(s.author):'TikTok'}</b><p>${esc(s.err||'')} ${esc(s.caption||'')}</p></div></div>`;
+  const g=guess(s.caption);if(g.name)$('#name').value=g.name;if(g.near)$('#near').value=g.near;if(g.name)find();
+}
+/* ---------- inbox: links sent from the share sheet while the app was closed ---------- */
+const GKEY='hitlist.gh',INBOX='hlascher/hit-list-inbox';
+const getGh=()=>{try{return localStorage.getItem(GKEY)||''}catch(e){return''}};
+const ghH=()=>({'Authorization':'Bearer '+getGh(),'Accept':'application/vnd.github+json'});
+async function syncInbox(){
+  if(!getGh())return;
+  try{const r=await fetch(`https://api.github.com/repos/${INBOX}/issues?state=open&per_page=50&t=${Date.now()}`,{headers:ghH(),cache:'no-store'});
+    if(!r.ok){if(r.status===401)toast('Inbox token is invalid — check ⋯ Settings');return}
+    const list=await r.json();list.filter(i=>!i.pull_request).reverse().forEach(i=>enqueue([i.title,i.body].join(' '),i.number));
+  }catch(e){}
+}
+function closeIssue(n){fetch(`https://api.github.com/repos/${INBOX}/issues/${n}`,{method:'PATCH',headers:{...ghH(),'content-type':'application/json'},body:JSON.stringify({state:'closed'})}).catch(()=>{})}
 
+$('#ghKey').value=getGh();
+$('#ghBtn').addEventListener('click',()=>{try{localStorage.setItem(GKEY,$('#ghKey').value.trim())}catch(e){}toast('Token saved');$('#bakSheet').classList.remove('show');syncInbox()});
 /* ---------- backup ---------- */
 $('#menuBtn').addEventListener('click',()=>show('#bakSheet'));
 $('#expBtn').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(JSON.stringify(spots));toast(`Copied ${spots.length} spots`)}catch(e){$('#impTxt').value=JSON.stringify(spots);toast('Select the text and copy')}});
@@ -496,7 +515,11 @@ $('#impBtn').addEventListener('click',()=>{try{const a=JSON.parse($('#impTxt').v
 render(true);
 const qs=new URLSearchParams(location.search);
 const incoming=urlIn([qs.get('add'),qs.get('url'),qs.get('text')].filter(Boolean).join(' '));
-if(incoming){history.replaceState(null,'',location.pathname);autoAdd(incoming)}
+if(incoming){history.replaceState(null,'',location.pathname);enqueue(incoming);$('#drawer').classList.add('open')}
+// resume anything interrupted, then pull the inbox
+spots.filter(s=>s.pending).forEach(s=>{queue.push(s.id)});pump();
+syncInbox();setInterval(syncInbox,60000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)syncInbox()});
 
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 }
