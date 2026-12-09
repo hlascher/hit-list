@@ -1,6 +1,6 @@
 {
-  "name": "Spotted — FYP Eats",
-  "short_name": "Spotted",
+  "name": "Hit List",
+  "short_name": "Hit List",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

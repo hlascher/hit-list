@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Spotted</title>
+<title>Hit List</title>
 <meta name="theme-color" content="#ff3b5c">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Spotted">
+<meta name="apple-mobile-web-app-title" content="Hit List">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
@@ -91,7 +91,7 @@ label{display:block;font-size:13px;color:var(--mute);margin:12px 0 5px;font-weig
 <div id="map"></div>
 
 <div class="top">
-  <div class="brand">Spot<b>ted</b></div>
+  <div class="brand">Hit <b>List</b></div>
   <div class="chips" id="chips"></div>
   <button class="menu" id="menuBtn" aria-label="Settings">⋯</button>
 </div>
@@ -178,7 +178,7 @@ function render(fit){
     <div class="thumb" style="background-image:url('${esc(s.thumb||'')}')"></div>
     <div><h3>${esc(s.name)}</h3><p>${esc([s.cuisine,s.price,s.city].filter(Boolean).join(' · '))}</p>
     <span class="tag ${s.status}">${s.status==='been'?'Been':'Want to try'}</span></div></div>`).join('')
-    :`<div class="empty">${spots.length?'Nothing matches.':'No spots yet. In TikTok tap Share → Spotted, or hit + and paste a link.'}</div>`;
+    :`<div class="empty">${spots.length?'Nothing matches.':'No spots yet. In TikTok tap Share → Hit List, or hit + and paste a link.'}</div>`;
   // chips
   const cities=[...new Set(spots.map(s=>s.city).filter(Boolean))].sort();
   $('#chips').innerHTML=[['all','All'],['want','Want to try'],['been','Been']].map(([k,l])=>`<button class="chip ${filter===k?'on':''}" data-f="${k}">${l}</button>`).join('')
