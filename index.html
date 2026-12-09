@@ -47,6 +47,8 @@ button,input,select,textarea{font:inherit;color:inherit}
 .item h3{margin:0;font-size:16px}.item p{margin:2px 0 0;color:var(--mute);font-size:13px}
 .tag{display:inline-block;font-size:12px;font-weight:700;padding:2px 8px;border-radius:999px;margin-top:6px}
 .tag.want{background:#ff3b5c22;color:var(--want)}.tag.been{background:#18b56b22;color:var(--been)}
+.rm{margin-left:auto;align-self:center;flex:none;width:40px;height:40px;border:0;border-radius:50%;background:var(--card);color:var(--mute);font-size:16px}
+.rm.sure{width:auto;padding:0 12px;border-radius:999px;background:#ff3b5c22;color:var(--red);font-weight:700;font-size:13px}
 .empty{color:var(--mute);text-align:center;padding:24px 8px;font-size:15px}
 /* modal sheet */
 .sheet{position:fixed;inset:0;z-index:900;background:#000a;display:none;align-items:flex-end;justify-content:center}
@@ -89,6 +91,10 @@ label{display:block;font-size:13px;color:var(--mute);margin:12px 0 5px;font-weig
 .busy b{display:block;font-size:19px;margin-bottom:6px}.busy p{margin:0;color:var(--mute);font-size:14px}
 .spin{width:34px;height:34px;border:4px solid var(--line);border-top-color:var(--red);border-radius:50%;margin:0 auto 14px;animation:sp 1s linear infinite}
 @keyframes sp{to{transform:rotate(360deg)}}
+.signin{position:fixed;inset:0;z-index:980;background:var(--bg);display:none;align-items:center;justify-content:center;padding:24px}
+.signin.show{display:flex}
+.sbox{max-width:380px;width:100%;text-align:center}.sbox p{color:var(--mute);font-size:16px;margin:12px 0 26px}
+.gbtn{width:100%;display:flex;align-items:center;justify-content:center;gap:10px;background:#fff;color:#1f1f1f;min-height:52px;font-size:16px}
 .menu{border:0;background:var(--bg);width:40px;height:40px;border-radius:50%;box-shadow:0 4px 14px #0005;font-size:18px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
@@ -136,32 +142,48 @@ label{display:block;font-size:13px;color:var(--mute);margin:12px 0 5px;font-weig
 <!-- Backup sheet -->
 <div class="sheet" id="bakSheet"><div class="panel">
   <h2>Settings <button class="x" data-close>✕</button></h2>
-  <label for="apiKey">Claude API key (for the write-ups)</label>
-  <input class="in" id="apiKey" type="password" placeholder="sk-ant-…" autocomplete="off">
-  <p class="note">Stays on this device only. Each write-up runs a few web searches — roughly 3–6¢.</p>
-  <button class="btn" id="keyBtn" style="width:100%;margin-top:8px">Save key</button>
-  <label for="ghKey" style="margin-top:22px">Inbox token (for sharing from TikTok)</label>
-  <input class="in" id="ghKey" type="password" placeholder="github_pat_…" autocomplete="off">
-  <button class="btn" id="ghBtn" style="width:100%;margin-top:8px">Save token</button>
+  <div id="acct"></div>
+  <label>Share from TikTok</label>
+  <p class="note" style="font-size:15px;margin-top:0">Install the Hit List shortcut once. When it asks for your share code, paste this:</p>
+  <div class="row" style="align-items:center"><input class="in" id="codeBox" readonly style="font-family:ui-monospace,monospace;letter-spacing:.06em"><button class="btn" id="codeCopy" style="flex:0 0 auto">Copy</button></div>
+  <a class="btn p" id="scLink" href="#" target="_blank" rel="noopener" style="display:flex;align-items:center;justify-content:center;text-decoration:none;margin-top:10px">Get the share shortcut</a>
+  <p class="note">Then in TikTok: Share → More → Hit List. You stay in TikTok; the spot shows up here next time you open the app.</p>
   <label style="margin-top:22px">Backup</label>
-  <p class="note" style="font-size:15px">Your spots are saved on this device. Copy a backup now and then, or move your list to another device.</p>
+  <p class="note" style="font-size:15px">Your list is saved to your account and syncs across devices. You can also copy a backup.</p>
   <button class="btn" id="expBtn" style="width:100%">Copy backup</button>
   <label for="impTxt">Restore — paste a backup</label>
   <textarea class="in" id="impTxt" rows="3"></textarea>
   <button class="btn" id="impBtn" style="width:100%;margin-top:8px">Restore (merges with current list)</button>
+  <button class="btn danger" id="outBtn" style="width:100%;margin-top:22px">Sign out</button>
 </div></div>
 
 <div class="busy" id="busy"><div><div class="spin"></div><b id="busyT">Finding the spot…</b><p id="busyP">Reading the TikTok and researching the restaurant</p></div></div>
+<div class="signin" id="signin"><div class="sbox">
+  <div class="brand" style="display:inline-block;box-shadow:none;padding:0;background:none;font-size:34px">Hit <b>List</b></div>
+  <p>Every restaurant from your FYP, on one map. Share a TikTok and it figures out the spot, the vibe and what to order.</p>
+  <button class="btn gbtn" id="gBtn"><svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3 0 5.8 1.1 7.9 3l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3 0 5.8 1.1 7.9 3l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>Continue with Google</button>
+  <p class="note" style="margin-top:14px">Your list is saved to your account and syncs across your devices.</p>
+</div></div>
 <div class="toast" id="toast"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.js"></script>
 <script>
 {
 const KEY='spotted.v1';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let spots=[];try{spots=JSON.parse(localStorage.getItem(KEY)||'[]')}catch(e){}
-const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(spots))}catch(e){toast('Could not save')}};
+const SB_URL='https://mbbmuntjqqknmaqmvuvl.supabase.co',SB_KEY='sb_publishable_FjkkC5RAPbFGJDSHOpz4_w_imtsPxIf',SHORTCUT_LINK='__SHORTCUT_LINK__';
+const sb=window.supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,detectSessionInUrl:true,flowType:'pkce'}});
+let user=null,synced={},syncT=null;
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(spots))}catch(e){}clearTimeout(syncT);syncT=setTimeout(pushSync,700)};
+async function pushSync(){
+  if(!user)return;const ups=[],now=new Set();
+  spots.forEach(s=>{now.add(s.id);const j=JSON.stringify(s);if(synced[s.id]!==j)ups.push({user_id:user.id,id:s.id,data:s,updated_at:new Date().toISOString()})});
+  if(ups.length){const {error}=await sb.from('spots').upsert(ups);if(!error)ups.forEach(u=>synced[u.id]=JSON.stringify(u.data))}
+  for(const id of Object.keys(synced).filter(id=>!now.has(id))){const {error}=await sb.from('spots').delete().eq('user_id',user.id).eq('id',id);if(!error)delete synced[id]}
+}
 if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
 let filter='all',city='';
 const toast=m=>{const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>t.classList.remove('show'),2200)};
@@ -187,10 +209,10 @@ function render(fit){
   $('#list').innerHTML=v.length?v.map(s=>s.pending||s.failed?`<div class="item" data-id="${esc(s.id)}">
     <div class="thumb" style="background-image:url('${esc(s.thumb||'')}')"></div>
     <div><h3>${esc(s.name)}</h3><p>${s.pending?'Finding the spot and reading the menu…':esc(s.err||'Couldn’t finish')+' — tap to fill in'}</p>
-    <span class="tag ${s.pending?'want':'been'}" style="${s.failed?'background:#ffb02022;color:#ffb020':''}">${s.pending?'Researching':'Needs a hand'}</span></div></div>`:`<div class="item" data-id="${esc(s.id)}">
+    <span class="tag ${s.pending?'want':'been'}" style="${s.failed?'background:#ffb02022;color:#ffb020':''}">${s.pending?'Researching':'Needs a hand'}</span></div><button class="rm" data-rm="${esc(s.id)}" aria-label="Remove">✕</button></div>`:`<div class="item" data-id="${esc(s.id)}">
     <div class="thumb" style="background-image:url('${esc(s.thumb||'')}')"></div>
     <div><h3>${esc(s.name)}</h3><p>${esc([s.cuisine,s.price,s.city].filter(Boolean).join(' · '))}</p>
-    <span class="tag ${s.status}">${s.status==='been'?'Been':'Want to try'}</span></div></div>`).join('')
+    <span class="tag ${s.status}">${s.status==='been'?'Been':'Want to try'}</span></div><button class="rm" data-rm="${esc(s.id)}" aria-label="Remove">✕</button></div>`).join('')
     :`<div class="empty">${spots.length?'Nothing matches.':'No spots yet. In TikTok tap Share → Hit List, or hit + and paste a link.'}</div>`;
   // chips
   const cities=[...new Set(spots.map(s=>s.city).filter(Boolean))].sort();
@@ -203,7 +225,14 @@ $('#chips').addEventListener('click',e=>{const b=e.target.closest('button');if(!
 $('#q').addEventListener('input',()=>render(false));
 $('#q').addEventListener('focus',()=>$('#drawer').classList.add('open'));
 $('#handle').addEventListener('click',()=>$('#drawer').classList.toggle('open'));
-$('#list').addEventListener('click',e=>{const it=e.target.closest('.item');if(!it)return;const s=spots.find(x=>x.id===it.dataset.id);
+$('#list').addEventListener('click',e=>{
+  const rb=e.target.closest('.rm');
+  if(rb){e.stopPropagation();const id=rb.dataset.rm;
+    if(!rb.classList.contains('sure')){rb.classList.add('sure');rb.textContent='Remove';setTimeout(()=>{if(rb.isConnected){rb.classList.remove('sure');rb.textContent='✕'}},3000);return}
+    const s=spots.find(x=>x.id===id);if(s&&s.issue)closeIssue(s.issue);
+    const qi=queue.indexOf(id);if(qi>-1)queue.splice(qi,1);
+    spots=spots.filter(x=>x.id!==id);save();render(false);toast('Removed');return}
+  const it=e.target.closest('.item');if(!it)return;const s=spots.find(x=>x.id===it.dataset.id);
   if(s.pending)return toast('Still researching this one');if(s.failed){$('#drawer').classList.remove('open');return finishByHand(s)}
   $('#drawer').classList.remove('open');map.setView([s.lat,s.lng],16);openDetail(s.id)});
 $('#locBtn').addEventListener('click',()=>{if(!navigator.geolocation)return toast('Location unavailable');
@@ -339,13 +368,12 @@ function openDetail(id){
 }
 
 /* ---------- Claude write-up ---------- */
-const AKEY='spotted.key';
-const getKey=()=>{try{return localStorage.getItem(AKEY)||''}catch(e){return''}};
+
 const busy=new Set();
 function aiHtml(s){
   if(busy.has(s.id))return'<div class="ai"><h4>Claude</h4><p class="note" style="margin:0">Researching the menu…</p></div>';
   const a=s.ai;
-  if(!a)return`<div class="ai"><h4>Claude</h4><p class="note" style="margin:0 0 10px">${getKey()?'No write-up yet.':'Add your Claude API key in ⋯ Settings to get a write-up.'}</p>${getKey()?'<button class="btn" id="aiGo">Write it up</button>':''}</div>`;
+  if(!a)return`<div class="ai"><h4>Claude</h4><p class="note" style="margin:0 0 10px">No write-up yet.</p><button class="btn" id="aiGo">Write it up</button></div>`;
   const li=x=>`<li><b>${esc(x.item)}</b>${x.why?` <small>— ${esc(x.why)}</small>`:''}</li>`;
   const dishes=(a.signatures||[]).filter(x=>x.type!=='drink'),drinks=(a.signatures||[]).filter(x=>x.type==='drink');
   return`<div class="ai"><h4>About</h4><p>${esc(a.description)}</p>
@@ -357,9 +385,10 @@ function aiHtml(s){
 function refreshAi(id){const box=$('#aiBox');const s=spots.find(x=>x.id===id);
   if(box&&s&&$('#detSheet').classList.contains('show')&&box.dataset.id===id){box.innerHTML=aiHtml(s);const g=$('#aiGo');if(g)g.onclick=()=>writeUp(id)}}
 async function writeUp(id){
-  const s=spots.find(x=>x.id===id),key=getKey();if(!s||!key||busy.has(id))return;
+  const s=spots.find(x=>x.id===id);if(!s||!user||busy.has(id))return;
   busy.add(id);refreshAi(id);
-  const prompt=`Research this restaurant with web search, then reply with ONLY a JSON object, no prose before or after.
+  try{
+    const a=await askClaude(`Research this restaurant with web search, then reply with ONLY a JSON object, no prose.
 
 Restaurant: ${s.name}
 Address: ${s.address}
@@ -367,31 +396,17 @@ ${s.caption?`TikTok caption that put it on my radar: ${s.caption}`:''}
 
 JSON shape:
 {"description":"2-3 sentences: what the place is, the vibe, price level, what it's known for. Plain and specific, no hype.",
- "cuisine":"short cuisine label, e.g. Neapolitan pizza",
- "price":"$, $$, $$$ or $$$$",
- "signatures":[{"item":"dish or drink name as it appears on the menu","type":"dish" or "drink","why":"under 12 words"}],
- "order":{"for":"2 people","items":["item — short reason", "..."],"note":"one tip: reservations, wait, best time, what to skip"}}
+ "cuisine":"short cuisine label","price":"$, $$, $$$ or $$$$",
+ "signatures":[{"item":"menu name","type":"dish" or "drink","why":"under 12 words"}],
+ "order":{"for":"2 people","items":["item — short reason"],"note":"one tip: reservations, wait, best time, what to skip"}}
 
-Give 3-6 signature dishes and 1-3 signature drinks (cocktails, house drinks, coffee — whatever they're known for; omit drinks if nothing stands out). The order should be a realistic meal for two built from the signatures. Only include items you found evidence for in reviews, the menu, or press; don't invent.`;
-  try{
-    const r=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'content-type':'application/json','x-api-key':key,
-      'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},
-      body:JSON.stringify({model:'claude-sonnet-5-5',max_tokens:2000,messages:[{role:'user',content:prompt}],
-        tools:[{type:'web_search_20250305',name:'web_search',max_uses:5}]})});
-    const j=await r.json();
-    if(!r.ok)throw new Error(j.error&&j.error.message||('HTTP '+r.status));
-    const text=(j.content||[]).filter(b=>b.type==='text').map(b=>b.text).join('');
-    const m=text.match(/\{[\s\S]*\}/);if(!m)throw new Error('No write-up came back');
-    const a=JSON.parse(m[0]);
-    const sources=[];(j.content||[]).forEach(b=>{if(b.type==='web_search_tool_result'&&Array.isArray(b.content))b.content.forEach(x=>{if(x.url&&!sources.some(y=>y.url===x.url))sources.push({url:x.url,title:x.title})})});
-    a.sources=sources;
+3-6 signature dishes and 1-3 signature drinks (omit drinks if nothing stands out). Only include items you found evidence for; don't invent.`,5,{});
     s.ai=a;if(!s.cuisine&&a.cuisine)s.cuisine=a.cuisine;if(!s.price&&/^\$+$/.test(a.price||''))s.price=a.price;
     save();render(false);toast(`Write-up ready: ${s.name}`);
   }catch(e){toast('Write-up failed: '+String(e.message||e).slice(0,60))}
   finally{busy.delete(id);refreshAi(id)}
 }
-$('#apiKey').value=getKey();
-$('#keyBtn').addEventListener('click',()=>{try{localStorage.setItem(AKEY,$('#apiKey').value.trim())}catch(e){}toast('Key saved');$('#bakSheet').classList.remove('show')});
+
 
 
 /* ---------- one-tap add from share ---------- */
@@ -408,8 +423,8 @@ async function askClaude(prompt,uses,opts){
   let lastErr;
   for(const at of attempts){
     try{
-      const r=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'content-type':'application/json','x-api-key':getKey(),
-        'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},
+      const tok=(await sb.auth.getSession()).data.session?.access_token;if(!tok)throw new Error('Sign in first');
+      const r=await fetch(SB_URL+'/functions/v1/ask',{method:'POST',headers:{'content-type':'application/json','Authorization':'Bearer '+tok,'apikey':SB_KEY},
         body:JSON.stringify({model:'claude-sonnet-5-5',max_tokens:3000,
           messages:[{role:'user',content:[...at.img,{type:'text',text:prompt}]}],tools:at.tools})});
       const j=await r.json();
@@ -495,10 +510,10 @@ function enqueue(url,issue){
   s.pending=true;s.failed=false;s.issue=issue||s.issue;if(!have)spots.push(s);save();render(false);
   queue.push(s.id);pump();
 }
-function pump(){while(running<2&&queue.length){const id=queue.shift();running++;research(id).finally(()=>{running--;pump()})}}
+function pump(){if(!user)return;while(running<2&&queue.length){const id=queue.shift();running++;research(id).finally(()=>{running--;pump()})}}
 async function research(id){
   const s=spots.find(x=>x.id===id);if(!s)return;
-  if(!getKey()){s.pending=false;s.failed=true;s.name='Needs your Claude key';save();render(false);return}
+  if(!user){queue.unshift(id);return}
   const tt=await getTikTok(s.url);Object.assign(s,{caption:tt.caption,author:tt.author});save();render(false);
   if(tt.video){const [fr,tx]=await Promise.all([grabFrames(tt.video,tt.duration),Promise.race([transcribe(tt.video),new Promise(r=>setTimeout(()=>r(''),90000))])]);
     tt.frames=fr;tt.transcript=tx;tt.video=null}
@@ -526,20 +541,32 @@ function finishByHand(s){
   const g=guess(s.caption);if(g.name)$('#name').value=g.name;if(g.near)$('#near').value=g.near;if(g.name)find();
 }
 /* ---------- inbox: links sent from the share sheet while the app was closed ---------- */
-const GKEY='hitlist.gh',INBOX='hlascher/hit-list-inbox';
-const getGh=()=>{try{return localStorage.getItem(GKEY)||''}catch(e){return''}};
-const ghH=()=>({'Authorization':'Bearer '+getGh(),'Accept':'application/vnd.github+json'});
+let syncing=false;
 async function syncInbox(){
-  if(!getGh())return;
-  try{const r=await fetch(`https://api.github.com/repos/${INBOX}/issues?state=open&per_page=50&t=${Date.now()}`,{headers:ghH(),cache:'no-store'});
-    if(!r.ok){if(r.status===401)toast('Inbox token is invalid — check ⋯ Settings');return}
-    const list=await r.json();list.filter(i=>!i.pull_request).reverse().forEach(i=>enqueue([i.title,i.body].join(' '),i.number));
-  }catch(e){}
+  if(!user||syncing)return;syncing=true;
+  try{const {data,error}=await sb.from('inbox').select('id,url').order('id');if(!error&&data)data.forEach(i=>enqueue(i.url,i.id))}catch(e){}
+  syncing=false}
+function closeIssue(n){sb.from('inbox').delete().eq('id',n).then(()=>{},()=>{})}
+/* ---------- account ---------- */
+async function setUser(u){
+  if((u&&u.id)===(user&&user.id))return;user=u;
+  $('#signin').classList.toggle('show',!u);if(!u)return;
+  $('#acct').innerHTML=`<label style="margin-top:0">Account</label><p class="note" style="font-size:15px;margin:0 0 14px">Signed in as ${esc(u.email||'')}</p>`;
+  const {data,error}=await sb.from('spots').select('id,data');
+  if(!error&&data){const remote=data.map(r=>Object.assign({},r.data,{id:r.id}));const ids=new Set(remote.map(s=>s.id));
+    spots=remote.concat(spots.filter(s=>!ids.has(s.id)));synced={};remote.forEach(s=>synced[s.id]=JSON.stringify(s));
+    try{localStorage.setItem(KEY,JSON.stringify(spots))}catch(e){}render(true);pushSync();
+    spots.filter(s=>s.pending&&!queue.includes(s.id)&&Date.now()-(s.addedAt||0)>180000).forEach(s=>queue.push(s.id));pump()}
+  const pr=await sb.from('profiles').select('share_code').maybeSingle();if(pr.data)$('#codeBox').value=pr.data.share_code;
+  pump();syncInbox();
 }
-function closeIssue(n){fetch(`https://api.github.com/repos/${INBOX}/issues/${n}`,{method:'PATCH',headers:{...ghH(),'content-type':'application/json'},body:JSON.stringify({state:'closed'})}).catch(()=>{})}
-
-$('#ghKey').value=getGh();
-$('#ghBtn').addEventListener('click',()=>{try{localStorage.setItem(GKEY,$('#ghKey').value.trim())}catch(e){}toast('Token saved');$('#bakSheet').classList.remove('show');syncInbox()});
+sb.auth.onAuthStateChange((_e,session)=>{setTimeout(()=>setUser(session&&session.user),0)});
+sb.auth.getSession().then(({data})=>{if(!data.session)$('#signin').classList.add('show');else setUser(data.session.user)});
+$('#gBtn').addEventListener('click',()=>sb.auth.signInWithOAuth({provider:'google',options:{redirectTo:location.origin+location.pathname}}));
+$('#outBtn').addEventListener('click',async()=>{await sb.auth.signOut();user=null;spots=[];synced={};try{localStorage.removeItem(KEY)}catch(e){}render(false);$('#bakSheet').classList.remove('show');$('#signin').classList.add('show')});
+$('#codeCopy').addEventListener('click',async()=>{try{await navigator.clipboard.writeText($('#codeBox').value);toast('Share code copied')}catch(e){$('#codeBox').select()}});
+$('#scLink').href=SHORTCUT_LINK.startsWith('http')?SHORTCUT_LINK:'#';
+$('#scLink').addEventListener('click',e=>{if(!SHORTCUT_LINK.startsWith('http')){e.preventDefault();toast('Shortcut link coming soon')}});
 /* ---------- backup ---------- */
 $('#menuBtn').addEventListener('click',()=>show('#bakSheet'));
 $('#expBtn').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(JSON.stringify(spots));toast(`Copied ${spots.length} spots`)}catch(e){$('#impTxt').value=JSON.stringify(spots);toast('Select the text and copy')}});
